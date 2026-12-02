@@ -103,3 +103,8 @@ const SH_CAST = {
     },
   }),
 };
+// Daftarkan untuk lembar cast (--design). File adegan boleh menimpanya dengan window.CAST sendiri.
+window.CAST = window.CAST || [
+  { name: 'Kael', h: SH_CAST.kael, note: 'Solvane — preset Sixth Horizon' },
+  { name: 'Aethra', h: SH_CAST.aethra, note: 'preset Sixth Horizon' },
+];
