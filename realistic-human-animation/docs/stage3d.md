@@ -37,8 +37,38 @@ shot('S1', 0, 4.6, () => {
 - **Grade**: `{ exposure, contrast, saturation, shadows: [r,g,b], highlights: [r,g,b], vignette }`. Pergeseran warna kecil saja (±0,03). Vignette biarkan 0, karena `finish()` sudah memberi vignette.
 - **Partikel**: `PARTS.dust`, `PARTS.embers({ at: t => [x, y] })`, `PARTS.gather({ t: [t0, t1], to: t => [x, y] })`, `PARTS.burst({ tb, from })`. Partikel buatan sendiri: `{ n, k: [k0, k1], at: (i, t) => ({ x, y, k, size, a, col }) | null }`. Posisi harus fungsi murni dari `t`.
 - **Overlay 2D** (kartu, teks) digambar sesudah `render` dengan koordinat layar. Untuk menempel ke benda 3D: `stageToScreen(st, px, py, k)`.
+- **Cahaya adegan** (`st.light`, v0.2): satu rig cahaya untuk semua layer yang di-relight, dan nilai `L` yang sama untuk rig 2D.
+  ```js
+  const L = st.light({ key: { dir: [0.55, -0.6], lz: -0.3, col: '#ffc890', k: 0.9 },   // lz: + di depan wajah, - di belakang (backlight)
+                       sky: '#7a6aa8', ground: '#5a3a40', fill: 0.6,                    // isi hemisfer: langit dari atas, pantulan tanah dari bawah
+                       rim: { col: '#ffc27a', k: 1.1, w: 3 }, shadow: '#120c1a' });      // rim mengikuti arah key kecuali diberi dir
+  drawHuman(g, RINA, x, y, s, { ...pose, L });                                         // pakai L yang sama di layer karakter
+  ```
+- **Relight karakter** (`{ relight: true }` atau `{ relight: { r, key, fill, rim } }` di layer): normal ditebak dari siluet (gradien alfa di dua radius), lalu key half-lambert, isi langit/tanah, dan rim fresnel berwarna lingkungan ditambahkan di shader. Garis dan cel 2D tetap utuh; tepinya ikut "membulat" dan berwarna cahaya adegan. `r` = radius tepi dalam px frame (default 12; close-up 25–40). Butuh `st.light`.
+- **Bayangan dan pantulan** (`shadow` di layer karakter): `{ ground: y, len: 0.45, skew: 0.5, a: 0.45, blur: 1.4, fade: 0.35, contact: 0.55, reflect: 0, rfade: 0.12 }`.
+  - `ground` = y frame tempat kaki menapak (sama dengan y `drawHuman`). `len` = panjang bayangan per tinggi badan (+ ke arah lensa, − ke belakang), `skew` = geser samping per tinggi (tanda berlawanan dengan arah cahaya).
+  - Penumbra melebar makin jauh dari kaki (contact hardening); `contact` menggelapkan lantai tepat di bawah sol.
+  - `reflect` 0,15–0,3 untuk lantai basah (hujan, marmer). Warna bayangan dari `st.light({ shadow })`.
+- **Lantai 3D** (`st.ground`): bidang horizontal sungguhan, jadi lantai tetap berperspektif saat kamera dolly/pan/tilt (dulu lantai di kartu datar ikut bergeser kaku).
+  ```js
+  st.ground({ y: 980, k: [0.45, 6], res: 0.75, draw: (g, f) => {
+    // lukis dalam px frame seperti terlihat dari kamera diam. f.y(k) = y frame untuk kedalaman k, f.k(y) kebalikannya,
+    // f.win = [x0, y0, w, h] area kanvas, f.paint(g, plate) = gambar plate lantai 2D apa adanya
+  } });
+  ```
+  - `y` = y frame lantai di bidang subjek (k = 1). Garis horizon = tengah frame (H/2) karena kamera setinggi mata; lukis garis ubin dengan `f.y(k)` supaya hilang di titik yang benar.
+  - Kartu yang berdiri di lantai (gedung, tiang) otomatis dipotong di garis lantainya masing-masing, jadi bagian bawah plate tidak menembus lantai. Matikan per layer dengan `clip: false`, atau geser batasnya dengan `clip: 20` (px).
+  - Kabut dan fokus dihitung per piksel menurut kedalaman lantai itu sendiri.
+- **Hujan / garis gerak** (`st.streaks(name, PARTS.rain({ n, k: [0.5, 4], a, col, slant, speed }))`): ratusan quad dalam satu draw call. Partikel buatan sendiri: `at(i, t) => ({ x, y, k, dx, dy, w, a, col })`.
+- **Sinar matahari** (`rays` di `render`): `{ at: [x, y], k: 7, a: 1, col, decay: 0.955, len: 0.85 }`. Radial blur bright pass ke arah sumber cahaya; gedung dan orang di depannya memotong berkas. Paling terlihat saat sumber cahaya sebagian tertutup.
+- **Grade v0.2**: `tone: 'aces'` (kurva filmic, bloom ditambahkan di linear lalu bahu kurva menahan highlight; `white` 0,6 = pre-gain), `grain` 0,02–0,05 (deterministik per frame), `ca` 0,4–0,8 (fringing lensa di tepi frame). `fog.height` 0,1–0,3 = kabut tanah di bagian bawah kartu jauh dan di lantai.
+- **Tampilan rig** (`RIG_LOOK`, global di `05_rigcore.js`): `{ soft, sss, spec, eyes, lashes, ao }` masing-masing 0..1. Set ke 0 untuk kembali ke cel datar v0.1 per fitur, misalnya `RIG_LOOK.spec = 0` untuk gaya yang sangat grafis.
+- **Biaya** (uji 9 dtk 1920x1080, 2 worker, WebGL software): rig lama 164 dtk; rig v0.2 tanpa fitur panggung baru 161 dtk; dengan lantai 3D, relight, bayangan + pantulan, hujan, sinar, ACES, grain, CA 173 dtk. Masing-masing satu kali jalan, jadi selisih kecil bisa noise.
 - **Batas**:
-  - Layer tetap kartu datar; benda yang memanjang ke arah kamera (lantai atap) tidak berubah perspektifnya.
+  - Layer tetap kartu datar. Lantai sekarang bisa memakai `st.ground`, tapi benda lain yang memanjang ke arah kamera (dinding samping, meja panjang) masih kartu.
+  - Relight menebak normal dari siluet saja: bagian dalam badan tetap datar; lengan di depan torso tidak mendapat rim di tepinya sendiri.
+  - Bayangan diproyeksikan dari siluet kartu ke satu garis tanah; tidak jatuh ke dinding atau benda lain.
+  - `st.ground` butuh `Vector4` di `src/00a_three.js`: jalankan ulang `bash tools/three_vendor.sh` untuk proyek lama.
   - Gerak kamera besar memperlihatkan tepi plate, jadi lukis plate dengan margin (contoh Kael: ±300 px).
   - `pan`/`tilt` besar membuat kartu terlihat datar.
 

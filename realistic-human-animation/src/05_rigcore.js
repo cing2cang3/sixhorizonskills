@@ -15,6 +15,23 @@ const v3 = {
   norm: a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; },
 };
 const bump = (s, c, w) => Math.exp(-((s - c) / w) * ((s - c) / w));
+// Render look. Every key is a strength 0..1+; set a key to 0 to get the flat v0.1 cel look back for that feature.
+//   soft: soft form gradient over every cel (volume), sss: warm subsurface band at the skin's light/shadow edge,
+//   spec: oily specular on the face (forehead, nose, cheekbones, lips) and the hair sheen band, eyes: iris/sclera detail,
+//   lashes: separate lashes, ao: soft contact shadows (eye sockets, hairline, nose wings, under the jaw).
+const RIG_LOOK = { soft: 1, sss: 1, spec: 1, eyes: 1, lashes: 1, ao: 1 };
+// the light as a 3D vector (screen x right, y down, z toward the viewer). L.lz: + = light in front (default 0.75),
+// 0 = side light, - = back light (the face falls into shadow and the rim carries the shape).
+const light3 = L => v3.norm([L.lx, L.ly, L.lz ?? 0.75]);
+// Blinn-Phong highlight strength for a head-space normal n (already turned with the head): pow(N.H, shin)
+const specAt = (n, L, shin = 28) => { const l = light3(L), h = v3.norm([l[0], l[1], l[2] + 1]); return n[2] <= 0 ? 0 : Math.pow(Math.max(0, v3.dot(v3.norm(n), h)), shin); };
+// a soft round light/shadow spot (radial gradient), used for highlights, ambient occlusion and blush
+function softSpot(g, x, y, rx, ry, rot, col, a) {
+  if (a <= 0.004 || rx < 0.5) return;
+  g.save(); g.translate(x, y); g.rotate(rot); g.scale(1, ry / rx);
+  const gr = g.createRadialGradient(0, 0, 0, 0, 0, rx); gr.addColorStop(0, css(col, a)); gr.addColorStop(0.55, css(col, a * 0.45)); gr.addColorStop(1, css(col, 0));
+  g.fillStyle = gr; g.fillRect(-rx, -rx, rx * 2, rx * 2); g.restore();
+}
 function hull2(pts) {
   const p = pts.map(q => [q[0], q[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
@@ -40,9 +57,44 @@ function celGroup(g, polys, o) {
   trace(polys); g.fillStyle = css(o.sw ? (o.sh || o.base) : o.base); g.fill('nonzero');
   g.save(); trace(polys); g.clip('nonzero');
   if (o.sw) { trace((o.basePolys || polys).filter(p => p && p.length > 2).map(winding), L.lx * o.sw, L.ly * o.sw); g.fillStyle = css(o.base); g.fill('nonzero'); } // o.basePolys: a taller copy so no shadow strip shows along an un-inked edge
+  if ((o.soft ?? 1) * RIG_LOOK.soft > 0 && o.sh) softForm(g, polys, L, o);
   if (o.rim && o.rw) rimStrip(g, polys, L, o.rw, o.rim, o.rimA ?? 0.9);
   if (o.after) o.after(g);
   g.restore();
+}
+// Soft form shading on top of the hard cel (anime-feature look: hard shadow shape + a soft turn of the form). A linear
+// gradient across the group along the light: a faint warm lift on the lit side, the cel shadow tone deepening on the far
+// side, so a limb or torso reads round instead of flat. o.soft scales it per cel (0 = off; the face uses its own sphere).
+function softForm(g, polys, L, o) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const p of polys) for (const q of p) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; }
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, l = Math.hypot(L.lx, L.ly) || 1, ux = L.lx / l, uy = L.ly / l;
+  const half = (Math.abs(ux) * (x1 - x0) + Math.abs(uy) * (y1 - y0)) / 2 + 1, k = (o.soft ?? 1) * RIG_LOOK.soft, back = (L.lz ?? 0.75) < 0 ? 1.35 : 1;
+  const gr = g.createLinearGradient(cx + ux * half, cy + uy * half, cx - ux * half, cy - uy * half);
+  gr.addColorStop(0, css(o.rim || mixv(o.base, '#ffffff', 0.25), 0.16 * k / back));
+  gr.addColorStop(0.42, css(o.base, 0));
+  gr.addColorStop(0.78, css(o.sh, 0.22 * k * back));
+  gr.addColorStop(1, css(mixv(o.sh, '#000000', 0.3), 0.38 * k * back));
+  g.fillStyle = gr; g.fillRect(x0 - 2, y0 - 2, x1 - x0 + 4, y1 - y0 + 4);
+}
+// A muscle mass on skin or a tight suit: inside its outline, the side toward the light lifts (hi) and the far side sinks
+// into shadow (lo), so the mass reads as a rounded form even on a dark suit; an optional soft groove inks its far edge.
+// pts: screen polygon; k 0..1 strength; o: { hi, lo, groove (px) }
+function muscleForm(g, pts, base, L, k, o = {}) {
+  if (k <= 0.02 || !pts || pts.length < 3) return;
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const q of pts) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; }
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, l = Math.hypot(L.lx, L.ly) || 1, ux = L.lx / l, uy = L.ly / l, half = (Math.abs(ux) * (x1 - x0) + Math.abs(uy) * (y1 - y0)) / 2 + 1;
+  const hi = o.hi || mixv(base, '#ffffff', 0.3), lo = o.lo || mixv(base, '#000000', 0.5);
+  g.save(); path(g, pts); g.clip();
+  const gr = g.createLinearGradient(cx + ux * half, cy + uy * half, cx - ux * half, cy - uy * half);
+  gr.addColorStop(0, css(hi, 0.6 * k)); gr.addColorStop(0.4, css(hi, 0.12 * k)); gr.addColorStop(0.62, css(base, 0)); gr.addColorStop(1, css(lo, 0.7 * k));
+  g.fillStyle = gr; g.fillRect(x0 - 1, y0 - 1, x1 - x0 + 2, y1 - y0 + 2); g.restore();
+  if (o.groove) { // the crease on the side away from the light
+    const n = pts.length; let best = 0, bi = 0;
+    for (let i = 0; i < n; i++) { const d = -((pts[i][0] - cx) * ux + (pts[i][1] - cy) * uy); if (d > best) { best = d; bi = i; } }
+    const arc = []; for (let j = -Math.floor(n * 0.22); j <= Math.floor(n * 0.22); j++) arc.push(pts[(bi + j + n) % n]);
+    ink(g, arc, o.groove, { col: css(lo), a: 0.55 * k, t0: 0.35, t1: 0.35, min: 0.05, seed: 77 });
+  }
 }
 // Rim light on the lit edge of the UNION of polys (inner overlaps get none): drawn in an offscreen mask.
 let _RIM = null;

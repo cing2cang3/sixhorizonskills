@@ -29,7 +29,8 @@ function makeHuman(spec) {
   return {
     spec: { ...spec, sex, outfit: { top: null, sleeves: 'long', collar: 'crew', bottom: '#2c3040', legs: 'long', shoes: '#2a2224', belt: null, ...(spec.outfit || {}) } },
     sex, N, k, bw, torso, yh, SH, muscle: spec.muscle ?? (sex === 'f' ? 0.2 : 0.35),
-    headY: -(N - 0.5) * HU, chinY: -(N - 1) * HU,
+    // spec.neckLen < 1 sinks the head into heavier trapezius (heroic builds): the visible neck shortens, nothing else moves
+    headY: -(N - 0.5) * HU + (1 - (spec.neckLen ?? 1)) * 0.45 * HU, chinY: -(N - 1) * HU + (1 - (spec.neckLen ?? 1)) * 0.45 * HU,
     neck: [B0.neck[0] * HU * SH.neck * (1 + (bw - 1) * 0.6), B0.neck[1] * HU * SH.neck * (1 + (bw - 1) * 0.6)],
     shX: B0.sh[0] * HU * bw * SH.shoulders, shY: yh(B0.sh[1]), hipX: B0.hip[0] * HU * (1 + (bw - 1) * 0.3) * SH.hips, hipY: yh(B0.hip[1]),
     ua: B0.ua * HU * k, fa: B0.fa * HU * k, th: B0.th * HU * k, sn: B0.sn * HU * k, armW: B0.arm * bw * SH.arms, legW: B0.leg * (1 + (bw - 1) * 0.6),
@@ -99,7 +100,7 @@ function headPointAt(h, pose, p3) {
 function drawHuman(g, h, x, y, s, pose0 = {}) {
   const sp = h.spec, O = sp.outfit, SK = sp.skin || SKIN.light, J = humanJoints(h, pose0), pose = J.pose;
   const m = mat(x, y, 0, s), T = pts => xf(pts, m), TP = p => xf([p], m)[0];
-  const L = pose.L || { lx: -0.6, ly: -0.8 }, ls = Math.pow(s, 0.75), lw = 2.4 * ls * (pose.lwK ?? 1);
+  const L = pose.L || { lx: -0.6, ly: -0.8 }, LL = L, ls = Math.pow(s, 0.75), lw = 2.4 * ls * (pose.lwK ?? 1);
   const c = J.c, sn = J.s, fem = h.sex === 'f', t = pose.t ?? 0;
   const topCol = O.top || SK.base, topSh = O.topSh || (O.top ? mixv(O.top, '#0a0a1a', 0.38) : SK.sh);
   const botCol = O.bottom || SK.base, botSh = O.bottomSh || (O.bottom ? mixv(O.bottom, '#0a0a1a', 0.38) : SK.sh);
@@ -108,7 +109,7 @@ function drawHuman(g, h, x, y, s, pose0 = {}) {
   const ctx = { g, h, J, m, T, TP, s, ls, lw, L, spec: sp, pose, t };
   // ---------- head transform (shared by hair-back, neck shadow and head) ----------
   const hm = headMatrix(h, J, m, pose);
-  const hpx = HU * s, hpose = { turn: pose.headTurn ?? J.yaw, nod: pose.nod ?? 0, expr: pose.expr, viseme: pose.viseme, visemeK: pose.visemeK, look: pose.look, blink: pose.blink, t, wind: pose.wind, L };
+  const hpx = HU * s, hpose = { headW: sp.face?.headW ?? 1, turn: pose.headTurn ?? J.yaw, nod: pose.nod ?? 0, expr: pose.expr, viseme: pose.viseme, visemeK: pose.visemeK, look: pose.look, blink: pose.blink, t, wind: pose.wind, L };
   ctx.hm = hm; ctx.hpose = hpose;
   // head-space point -> screen (for IK targets and props on the face)
   ctx.headPt = p3 => { const r = headProjector(hpose)(p3); return xf([[r[0], r[1]]], hm)[0]; };
@@ -122,8 +123,9 @@ function drawHuman(g, h, x, y, s, pose0 = {}) {
     const outer = (dir) => { // left of a->b is outer for the screen-left arm hanging down
       return dir;
     };
-    const upW = { o: s0 => (0.21 + 0.055 * bump(s0, 0.12, 0.2) + 0.02 * bump(s0, 0.55, 0.2) - 0.075 * s0) * aw, i: s0 => (0.17 + 0.035 * bump(s0, 0.55, 0.22) - 0.05 * s0) * aw };
-    const foW = { o: s0 => (0.15 + 0.035 * bump(s0, 0.18, 0.25) - 0.06 * s0) * aw * lerp(1, wristK, s0), i: s0 => (0.135 + 0.022 * bump(s0, 0.28, 0.2) - 0.05 * s0) * aw * lerp(1, wristK, s0) };
+    const mk2 = 1 + 0.12 * h.muscle;   // muscle swells the deltoid, biceps and forearm a little
+    const upW = { o: s0 => (0.22 + 0.075 * mk2 * bump(s0, 0.12, 0.22) + 0.025 * bump(s0, 0.55, 0.2) - 0.08 * s0) * aw, i: s0 => (0.17 + 0.05 * mk2 * bump(s0, 0.5, 0.22) - 0.05 * s0) * aw };
+    const foW = { o: s0 => (0.18 + 0.05 * mk2 * bump(s0, 0.2, 0.25) - 0.065 * s0) * aw * lerp(1, wristK, s0), i: s0 => (0.16 + 0.03 * mk2 * bump(s0, 0.28, 0.2) - 0.05 * s0) * aw * lerp(1, wristK, s0) };
     const left = sd < 0;
     const up = limbShape(A.root, A.el, left ? upW.o : upW.i, left ? upW.i : upW.o);
     const fo = limbShape(A.el, A.wr, left ? foW.o : foW.i, left ? foW.i : foW.o);
@@ -135,14 +137,27 @@ function drawHuman(g, h, x, y, s, pose0 = {}) {
     const P0 = armParts(side), { A, sd, hand, roll, aw } = P0;
     const sleeve = O.sleeves || 'long', clothed = !!O.top;
     const upT = T(P0.up), foT = T(P0.fo), elT = T(P0.elbow), dlT = T(P0.delt);
+    // muscles that read through skin or a tight sleeve: deltoid, biceps, triceps edge, the forearm's brachioradialis
+    const armMus = (gg, base, hiC) => {
+      const mus = h.muscle * (clothed && sleeve === 'long' && !O.tight && O.top !== O.bottom ? 0.35 : 1); if (mus < 0.08) return;
+      const ax = [Math.cos(A.a[0]), Math.sin(A.a[0])], on = [ax[1] * sd, -ax[0] * sd], fx = [Math.cos(A.a[1]), Math.sin(A.a[1])], fo = [fx[1] * sd, -fx[0] * sd];
+      const U = (s0, off) => [A.root[0] + ax[0] * h.ua * s0 + on[0] * off * aw, A.root[1] + ax[1] * h.ua * s0 + on[1] * off * aw];
+      const F = (s0, off) => [A.el[0] + fx[0] * h.fa * s0 + fo[0] * off * aw, A.el[1] + fx[1] * h.fa * s0 + fo[1] * off * aw];
+      const M = (pts, k, gv) => muscleForm(gg, catmull(T(pts), true, 4), base, L, k * mus, { hi: hiC, groove: gv ? lw * 0.8 : 0 });
+      M([U(-0.04, 0.05), U(0.02, 0.28), U(0.22, 0.28), U(0.44, 0.16), U(0.3, 0.02), U(0.1, -0.04)], 0.9, true);     // deltoid
+      M([U(0.36, -0.02), U(0.5, 0.08), U(0.78, 0.06), U(0.9, -0.04), U(0.75, -0.18), U(0.5, -0.2)], 0.8, true);       // biceps
+      M([U(0.42, 0.16), U(0.7, 0.2), U(0.88, 0.14), U(0.7, 0.08)], 0.45, false);                                       // triceps edge
+      M([F(-0.02, 0.06), F(0.12, 0.2), F(0.38, 0.14), F(0.55, 0.02), F(0.3, -0.04), F(0.08, -0.06)], 0.7, true);      // brachioradialis
+    };
     // hand first when it points back toward the body? no: the hand goes on top of the forearm
-    if (!clothed || sleeve === 'none') skinCel([dlT, upT, elT, foT], 600 + sd);
+    if (!clothed || sleeve === 'none') skinCel([dlT, upT, elT, foT], 600 + sd, gg => armMus(gg, SK.base, SK.rim));
     else if (sleeve === 'short') {
       skinCel([upT, elT, foT], 600 + sd);
       const sl = T(limbShape(A.root, pol(A.root, A.a[0], h.ua * 0.48), s0 => 0.23 * aw, s0 => 0.21 * aw));
       clothCel([dlT, sl], topCol, topSh, 610 + sd);
     } else {
       clothCel([dlT, upT, elT, foT], topCol, topSh, 610 + sd, gg => {
+        armMus(gg, topCol, O.rim || mixv(topCol, '#ffffff', 0.35));
         const bend = Math.abs(((A.a[1] - A.a[0] + Math.PI) % TAU + TAU) % TAU - Math.PI);
         if (bend > 0.35) { // folds bunching on the inside of the elbow
           const u1 = [Math.cos(A.a[0]), Math.sin(A.a[0])], u2 = [Math.cos(A.a[1]), Math.sin(A.a[1])], ca = Math.atan2(u2[1] - u1[1], u2[0] - u1[0]);
@@ -160,8 +175,8 @@ function drawHuman(g, h, x, y, s, pose0 = {}) {
     // thigh: the inner contour starts at the crotch (thighs meet at the top) and runs diagonally to the knee, with the
     // vastus medialis teardrop just above the knee; the outer sweep (vastus lateralis) sits high. Calf: the inner head is lower and fuller.
     const tk = h.SH.thighs, ck = h.SH.calves;
-    const thO = s0 => (0.27 - 0.115 * s0 + 0.085 * bump(s0, 0.3, 0.26)) * lg * tk, thI = s0 => (0.38 - 0.245 * Math.pow(s0, 0.8) + 0.03 * bump(s0, 0.45, 0.2) + 0.04 * bump(s0, 0.84, 0.1)) * lg * tk;
-    const shO = s0 => (0.14 - 0.07 * s0 + 0.075 * bump(s0, 0.24, 0.2) * ck) * lg, shI = s0 => (0.135 - 0.07 * s0 + 0.095 * bump(s0, 0.33, 0.21) * ck) * lg;
+    const thO = s0 => (0.33 - 0.15 * s0 + 0.09 * bump(s0, 0.3, 0.26)) * lg * tk, thI = s0 => (0.43 - 0.22 * Math.pow(s0, 0.8) + 0.035 * bump(s0, 0.45, 0.2) + 0.05 * bump(s0, 0.86, 0.1)) * lg * tk;
+    const shO = s0 => (0.17 - 0.045 * s0 + 0.09 * bump(s0, 0.24, 0.2) * ck) * lg, shI = s0 => (0.16 - 0.045 * s0 + 0.11 * bump(s0, 0.33, 0.21) * ck) * lg;
     return {
       Lg, sd,
       th: limbShape(Lg.root, Lg.kn, left ? thO : thI, left ? thI : thO), kn: ellipsePts(Lg.kn[0], Lg.kn[1], 0.15 * lg * tk, 0.17 * lg, 0, 14),
@@ -183,10 +198,20 @@ function drawHuman(g, h, x, y, s, pose0 = {}) {
     return TP([a0[0] + dx * s0 + nx * w * outer, a0[1] + dy * s0 + ny * w * outer]);
   };
   // anatomy that reads through skin or a tight suit: quad separation, vastus lateralis, kneecap, inner calf, shin
-  const legMuscles = (gg, sides, col) => {
-    const mus = h.muscle; if (mus <= 0.05) return;
+  const legMuscles = (gg, sides, col, base, hiC) => {
+    const loose = O.bottom && !O.tight && !(O.top && O.top === O.bottom);   // ordinary trousers hide most of it
+    const mus = h.muscle * (loose ? 0.3 : 1); if (mus <= 0.05) return;
     for (const sd of sides) {
       const L = (seg, pts) => catmull(pts.map(([s0, off]) => ctx.legPt(sd, seg, s0, off)), false, 4);
+      if (base) { // the masses: vastus lateralis, rectus femoris, the vastus medialis teardrop, both calf heads, tibialis
+        const Mf = (seg, pts, k) => muscleForm(gg, catmull(pts.map(([s0, off]) => ctx.legPt(sd, seg, s0, off)), true, 4), base, LL, k * mus * 0.65, { hi: hiC, groove: lw * 0.6 });
+        Mf('th', [[0.08, 0.95], [0.4, 1.0], [0.72, 0.82], [0.86, 0.45], [0.55, 0.35], [0.2, 0.5]], 0.9);
+        Mf('th', [[0.04, 0.3], [0.4, 0.38], [0.78, 0.18], [0.86, -0.12], [0.45, -0.25], [0.1, -0.1]], 0.8);
+        Mf('th', [[0.62, -0.55], [0.82, -0.85], [0.96, -0.6], [0.95, -0.25], [0.78, -0.3]], 0.9);
+        Mf('sh', [[0.06, -0.95], [0.3, -1.0], [0.52, -0.62], [0.42, -0.18], [0.14, -0.28]], 0.85);
+        Mf('sh', [[0.06, 0.92], [0.26, 0.98], [0.44, 0.62], [0.34, 0.28], [0.12, 0.38]], 0.7);
+        Mf('sh', [[0.1, 0.12], [0.45, 0.2], [0.75, 0.1], [0.72, -0.05], [0.4, -0.02], [0.12, -0.05]], 0.4);
+      }
       seam(gg, L('th', [[0.14, 0.3], [0.45, 0.05], [0.75, -0.25], [0.93, -0.55]]), lw * 0.75, css(col), 730, 0.55 * mus);
       seam(gg, L('th', [[0.4, 0.62], [0.65, 0.55], [0.9, 0.3]]), lw * 0.6, css(col), 731, 0.4 * mus);
       seam(gg, L('sh', [[-0.06, -0.4], [0.0, 0.0], [-0.06, 0.4]]), lw * 0.7, css(col), 732, 0.5 * mus);
@@ -195,17 +220,23 @@ function drawHuman(g, h, x, y, s, pose0 = {}) {
     }
   };
   const groinLines = (gg, col) => { const mus = h.muscle; if (mus <= 0.05) return; for (const sd of [-1, 1]) seam(gg, catmull([[4.32, 0.6], [4.08, 0.42], [3.86, 0.2]].map(([hh, u]) => ctx.torsoPt(h.yh(hh), sd * u)), false, 4), lw * 0.7, css(col), 736 + sd, 0.5 * mus); };
-  const drawLegs = (first) => {
+  // part: 'all' | 'cloth' (legs only) | 'feet' (boots / shoes only). A one-piece suit draws its legs inside the torso cel.
+  const drawLegs = (first, part = 'all') => {
     const sides = [first, first === 'L' ? 'R' : 'L'], P2 = sides.map(legParts);
+    if (part !== 'feet') drawLegCloth(sides, P2);
+    if (part !== 'cloth') drawFeet(sides, P2);
+  };
+  const legPolys = (first) => { const sides = [first, first === 'L' ? 'R' : 'L'], P2 = sides.map(legParts); return { sides, P2, polys: [T(pelvisPoly(h.yh(4.02))), ...P2.flatMap(P0 => [T(P0.th), T(P0.kn), T(P0.sh)])] }; };
+  const drawLegCloth = (sides, P2) => {
     const pants = O.legs || 'long', waistY = h.yh(suit ? 4.02 : 4.3);   // a suit's pelvis starts under the torso's lap
     const LP = P2.map(P0 => ({ th: T(P0.th), kn: T(P0.kn), sh: T(P0.sh) }));
     const knee = (gg, P0, j0) => { if (suit || O.tight) return; const sd = P0.sd < 0 ? 'L' : 'R'; seam(gg, catmull([[-0.02, -0.75], [0.04, -0.35], [0.1, -0.1]].map(([s0, off]) => ctx.legPt(sd, 'sh', s0, off)), false, 4), lw * 0.6, css(mixv(botSh, '#000000', 0.2)), j0, 0.45); seam(gg, catmull([[0.9, 0.6], [0.97, 0.2], [1.0, -0.2]].map(([s0, off]) => ctx.legPt(sd, 'th', s0, off)), false, 4), lw * 0.5, css(mixv(botSh, '#000000', 0.2)), j0 + 1, 0.35); };
-    if (!O.bottom) LP.forEach((q, i) => skinCel([q.th, q.kn, q.sh], 700 + i, gg => legMuscles(gg, [sides[i]], SK.deep)));
+    if (!O.bottom) LP.forEach((q, i) => skinCel([q.th, q.kn, q.sh], 700 + i, gg => legMuscles(gg, [sides[i]], SK.deep, SK.base, SK.rim)));
     else if (pants === 'long') {
       // pelvis + both legs are one silhouette: the crotch reads as the notch where the inner leg lines meet
       clothCel([T(pelvisPoly(waistY)), ...LP.flatMap(q => [q.th, q.kn, q.sh])], botCol, botSh, 701, gg => {
         P2.forEach((P0, i) => knee(gg, P0, 710 + i * 3));
-        legMuscles(gg, sides, mixv(botSh, '#000000', 0.15)); if (suit) groinLines(gg, mixv(botSh, '#000000', 0.15));
+        legMuscles(gg, sides, mixv(botSh, '#000000', 0.15), botCol, O.rim || mixv(botCol, '#ffffff', 0.35)); if (suit) groinLines(gg, mixv(botSh, '#000000', 0.15));
         if (!suit) seam(gg, densify(T([J.up([J.s * 30, waistY + 8]), J.up([J.s * 36, h.torso[h.torso.length - 1][0] + 4])]), false, 4), lw * 0.6, css(mixv(botSh, '#000000', 0.25)), 715, 0.6); // fly seam
       });
     } else {
@@ -213,11 +244,14 @@ function drawHuman(g, h, x, y, s, pose0 = {}) {
       if (pants === 'shorts') clothCel([T(pelvisPoly(waistY)), ...P2.map(P0 => { const out = P0.sd < 0; const o = s0 => P0.thO(s0 * 0.5) * 1.1 + 2, i = s0 => P0.thI(s0 * 0.5) * 1.08 + 2; return T(limbShape(P0.Lg.root, pol(P0.Lg.root, P0.Lg.a[0], Math.hypot(P0.Lg.kn[0] - P0.Lg.root[0], P0.Lg.kn[1] - P0.Lg.root[1]) * 0.5), out ? o : i, out ? i : o)); })], botCol, botSh, 705);
       else { const wA = h.torso.find(r => r[0] >= waistY)[1], hA = h.torso.find(r => r[0] >= h.yh(3.94))[1]; clothCel([T(catmull([J.up([-wA * c, waistY]), J.up([wA * c, waistY]), J.up([hA * 1.3, h.yh(2.7)]), J.up([0, h.yh(2.62)]), J.up([-hA * 1.3, h.yh(2.7)])], true, 4))], botCol, botSh, 705); } // skirt
     }
-    if (O.boots) { // calf-high boots: the lower shin and the foot as one piece, with a turned cuff at the top
+  };
+  const drawFeet = (sides, P2) => {
+    if (O.boots) { // boots: the lower shin and the foot as one piece, cut straight across at the top with a turned cuff
       const bt = O.bootTop ?? 0.45;
       P2.forEach((P0, i) => {
         const a0 = pol(P0.Lg.kn, P0.Lg.a[1], Math.hypot(P0.Lg.an[0] - P0.Lg.kn[0], P0.Lg.an[1] - P0.Lg.kn[1]) * bt);
-        const sh = limbShape(a0, P0.Lg.an, s0 => P0.shO(bt + (1 - bt) * s0) * 1.12 + 1.5, s0 => P0.shI(bt + (1 - bt) * s0) * 1.12 + 1.5);
+        const shFull = limbShape(a0, P0.Lg.an, s0 => P0.shO(bt + (1 - bt) * s0) * 1.12 + 1.5, s0 => P0.shI(bt + (1 - bt) * s0) * 1.12 + 1.5), n0 = 16;
+        const sh = shFull.slice(0, n0 + 1 + 7 + n0 + 1);   // both sides and the ankle cap, without the rounded cap at the top
         const bc = O.boots, bsh = mixv(bc, '#000000', 0.45);
         celGroup(g, [T(sh), T(footPoly(sides[i]))], { base: bc, sh: bsh, sw: 3.5 * ls, rim: O.rim || mixv(bc, '#ffffff', 0.3), rw: 1.6 * ls, L, line: P.inkCool, lw, seed: 725 + i, after: gg => {
           const c0 = T([pol(a0, P0.Lg.a[1] + Math.PI / 2, P0.shO(bt) * 1.2), pol(a0, P0.Lg.a[1], 6), pol(a0, P0.Lg.a[1] - Math.PI / 2, P0.shI(bt) * 1.2)]);
@@ -235,7 +269,10 @@ function drawHuman(g, h, x, y, s, pose0 = {}) {
   // torso contour (body space), turned by yaw and bent by lean
   const torsoPoly = (hem = null) => {
     const rows = h.torso.filter(r => hem === null || r[0] < hem).map(r => r.slice());
-    if (hem !== null) { const i = h.torso.findIndex(r => r[0] >= hem), r0 = h.torso[i - 1], r1 = h.torso[i], k0 = (hem - r0[0]) / (r1[0] - r0[0]); rows.push([hem, lerp(r0[1], r1[1], k0) * (O.top === O.bottom ? 1.0 : 1.04), lerp(r0[2], r1[2], k0)]); }
+    if (hem !== null) { const i = h.torso.findIndex(r => r[0] >= hem), r0 = h.torso[i - 1], r1 = h.torso[i], k0 = (hem - r0[0]) / (r1[0] - r0[0]); rows.push([hem, lerp(r0[1], r1[1], k0) * (O.top === O.bottom ? 1.0 : 1.04), lerp(r0[2], r1[2], k0)]);
+      // separate top: the hem's corners run straight down a little before the hem line, so the catmull rounding of the
+      // hem does not uncover the widest part of the pants' pelvis at the sides (dark tabs at the hips)
+      if (O.top !== O.bottom) { const rl = rows[rows.length - 1]; rows.push([hem + 9, rl[1] * 1.035, rl[2]]); } }
     const Lf = [], Rt = [];
     rows.forEach(([yy, a, b], i) => { const br = yy < h.yh(6.0) ? (pose.breath ?? 0) * 3 : 0; const ext = Math.sqrt(a * a * c * c + b * b * sn * sn) * (yy < h.yh(5.0) && yy > h.yh(5.9) ? 1 + (pose.breath ?? 0) * 0.012 : 1); Lf.push(J.up([-ext, yy - br])); Rt.push(J.up([ext, yy - br])); });
     const bot = rows[rows.length - 1][0];
@@ -249,7 +286,9 @@ function drawHuman(g, h, x, y, s, pose0 = {}) {
     const rows = h.torso.filter(r => r[0] >= top), Lf = [], Rt = [];
     const i = h.torso.findIndex(r => r[0] >= top), r0 = h.torso[i - 1], r1 = h.torso[i], k0 = (top - r0[0]) / (r1[0] - r0[0]);
     rows.unshift([top, lerp(r0[1], r1[1], k0) * (O.top && O.top === O.bottom ? 0.93 : 1), lerp(r0[2], r1[2], k0)]);   // a suit's pelvis tucks fully under the torso
-    rows.forEach(([yy, a, b]) => { const ext = Math.sqrt(a * a * c * c + b * b * sn * sn); Lf.push(J.up([-ext, yy])); Rt.push(J.up([ext, yy])); });
+    // under a separate top the waistband is hidden: keep it inside the torso so its thick outline cannot poke out at the waist
+    const hid = O.top && O.top !== O.bottom ? h.yh((O.tuck ?? !!O.belt) ? 4.22 : 3.95) - 6 : -1e9;
+    rows.forEach(([yy, a, b]) => { const ext = Math.sqrt(a * a * c * c + b * b * sn * sn) * (yy < hid ? 0.84 : 1); Lf.push(J.up([-ext, yy])); Rt.push(J.up([ext, yy])); });
     const bot = rows[rows.length - 1][0];
     return catmull([...Rt, J.up([0, bot + 16]), ...Lf.reverse()], true, 4);
   };
@@ -278,7 +317,8 @@ function drawHuman(g, h, x, y, s, pose0 = {}) {
   const legFirst = J.yaw > 0 ? 'L' : 'R';
   const suit = O.top && O.top === O.bottom;          // one-piece suit: legs first, then the torso laps over the hips with an un-inked hem (no seam)
   const legsAfter = !O.top && O.bottom;
-  if (!legsAfter) drawLegs(legFirst);
+  const suitLegs = suit && (O.legs || 'long') === 'long';   // a one-piece suit: torso, pelvis and legs are ONE cel (no seam at the hips)
+  if (!legsAfter && !suitLegs) drawLegs(legFirst);
   // neck (skin) with the shadow the jaw casts on it
   const nP = T(neckPoly());
   skinCel([nP], 800, gg => {
@@ -303,8 +343,16 @@ function drawHuman(g, h, x, y, s, pose0 = {}) {
     { // anatomy through skin or a tight top: pecs (with the shadow under them), sternum, abs, the lat/oblique edge
       const mus = h.muscle * (O.top && !O.tight && O.top !== O.bottom ? 0.35 : 1), col = O.top ? mixv(topSh, '#000000', 0.15) : SK.deep, shc = O.top ? topSh : SK.sh;
       const C = pts => catmull(pts.map(([hh, u]) => ctx.torsoPt(h.yh(hh), u)), false, 4);
+      const MF = (pts, k, gv = true) => { muscleForm(gg, catmull(pts.map(([hh, u]) => ctx.torsoPt(h.yh(hh), u)), true, 4), O.top || SK.base, L, k * mus, { hi: O.top ? (O.rim || mixv(O.top, '#ffffff', 0.35)) : SK.rim, groove: gv ? lw * 0.85 : 0 }); };
+      if (!fem && mus > 0.25) for (const sd of [-1, 1]) {   // pectorals, three rows of abs, lower abs, obliques, serratus
+        if (ctx.torsoFrontZ(sd * 0.45) > 0.05) MF([[6.02, sd * 0.05], [6.08, sd * 0.42], [5.92, sd * 0.74], [5.58, sd * 0.84], [5.3, sd * 0.62], [5.2, sd * 0.3], [5.26, sd * 0.05]], 1.0);
+        for (const [a0, a1] of [[5.13, 4.92], [4.89, 4.68], [4.65, 4.44]]) if (ctx.torsoFrontZ(sd * 0.17) > 0.05) MF([[a0, sd * 0.045], [a0 + 0.01, sd * 0.29], [a1 + 0.01, sd * 0.27], [a1, sd * 0.045]], 0.75);
+        if (ctx.torsoFrontZ(sd * 0.15) > 0.05) MF([[4.4, sd * 0.045], [4.4, sd * 0.25], [4.05, sd * 0.16], [3.98, sd * 0.04]], 0.5);
+        if (ctx.torsoFrontZ(sd * 0.75) > 0.0) MF([[5.25, sd * 0.68], [4.9, sd * 0.62], [4.5, sd * 0.56], [4.2, sd * 0.5], [4.15, sd * 0.7], [4.55, sd * 0.84], [5.0, sd * 0.86]], 0.7);
+        if (ctx.torsoFrontZ(sd * 0.8) > 0.0) for (let i = 0; i < 3; i++) seam(gg, C([[5.42 - i * 0.16, sd * 0.86], [5.36 - i * 0.16, sd * 0.74]]), lw * 0.6, css(col), 858 + i, 0.4 * mus);
+      }
       if (mus > 0.05) for (const sd of [-1, 1]) {
-        if (!fem) {
+        if (!fem && mus <= 0.25) {
           const pec = [[5.3, sd * 0.04], [5.19, sd * 0.25], [5.19, sd * 0.5], [5.32, sd * 0.72], [5.56, sd * 0.84]];
           const band = C(pec).concat(C(pec.map(([hh, u]) => [hh - 0.07 * (1 - Math.abs(u) * 0.8), u])).reverse());
           path(gg, band); gg.fillStyle = css(shc, 0.45 * mus); gg.fill();
@@ -328,13 +376,49 @@ function drawHuman(g, h, x, y, s, pose0 = {}) {
     }
     if (sp.decor) sp.decor(gg, ctx);
   };
-  if (O.top && suit) celGroup(g, [tP, ...bust], { base: topCol, sh: topSh, sw: 4.2 * ls, rim: O.rim, rw: O.rim ? 1.8 * ls : 0, L, line: O.line || P.inkCool, lw, seed: 810, inkOpen: tOpen, basePolys: [tTall, ...bust], after: torsoAfter });
+  if (O.top && suitLegs) {
+    const LG = legPolys(legFirst);
+    celGroup(g, [tP, ...bust, ...LG.polys], { base: topCol, sh: topSh, sw: 4.2 * ls, rim: O.rim, rw: O.rim ? 1.8 * ls : 0, L, line: O.line || P.inkCool, lw, seed: 810, basePolys: [tTall, ...bust, ...LG.polys], after: gg => {
+      legMuscles(gg, LG.sides, mixv(botSh, '#000000', 0.15), botCol, O.rim || mixv(botCol, '#ffffff', 0.35)); groinLines(gg, mixv(botSh, '#000000', 0.15));
+      // the union swallowed the inner leg contours: ink them back from the crotch down past the knee, so the legs stay two legs
+      for (const side of LG.sides) {
+        const pts = [['th', 0.06], ['th', 0.3], ['th', 0.6], ['th', 0.9], ['sh', 0.1], ['sh', 0.4], ['sh', 0.8]].map(([sg, s0]) => ctx.legPt(side, sg, s0, -0.97));
+        ink(gg, catmull(pts, false, 4), lw * 1.4, { col: css(O.line || P.inkCool), t0: 0.12, t1: 0.05, min: 0.15, seed: 760 + (side === 'L' ? 0 : 1) });
+      }
+      torsoAfter(gg);
+    } });
+    drawLegs(legFirst, 'feet');
+  }
+  else if (O.top && suit) celGroup(g, [tP, ...bust], { base: topCol, sh: topSh, sw: 4.2 * ls, rim: O.rim, rw: O.rim ? 1.8 * ls : 0, L, line: O.line || P.inkCool, lw, seed: 810, inkOpen: tOpen, basePolys: [tTall, ...bust], after: torsoAfter });
   else if (O.top) clothCel([tP, ...bust], topCol, topSh, 810, torsoAfter);
   else skinCel([tP, ...bust], 810, torsoAfter);
+  // deltoid caps: an arm hanging behind the torso still has its shoulder muscle IN FRONT of the torso's edge, so the
+  // shoulder flows from the trapezius over the joint into the arm instead of reading as a separate ball behind the chest
+  for (const a of ['L', 'R']) {
+    if (order(a) !== 'back' || a === far) continue;
+    const A = J['arm' + a], sd = a === 'L' ? -1 : 1, aw = h.armW * HU, ax = [Math.cos(A.a[0]), Math.sin(A.a[0])], on = [ax[1] * sd, -ax[0] * sd];
+    const U = (s0, off) => [A.root[0] + ax[0] * h.ua * s0 + on[0] * off * aw, A.root[1] + ax[1] * h.ua * s0 + on[1] * off * aw];
+    const mk3 = 1 + 0.12 * h.muscle, trap = J.up([sd * h.shX * 0.72 * J.c, h.shY - 0.04 * HU]);
+    const outer = [trap, U(-0.1, 0.08), U(-0.03, 0.24 * mk3), U(0.12, 0.29 * mk3), U(0.3, 0.255), U(0.46, 0.19)];
+    const capPts = catmull([...outer, U(0.4, 0.0), U(0.25, -0.06), U(0.1, -0.1), J.up([sd * h.shX * 0.78 * J.c, h.shY + 0.06 * HU])], true, 4);   // stays on the shoulder, not over the chest
+    const sleeveOn = O.top && (O.sleeves || 'long') !== 'none', cb = sleeveOn ? topCol : SK.base, cs = sleeveOn ? topSh : SK.sh;
+    celGroup(g, [T(capPts)], { base: cb, sh: cs, sw: 0, soft: 0, rim: sleeveOn ? O.rim : SK.rim, rw: (sleeveOn ? (O.rim ? 1.8 : 0) : 1.4) * ls, L, line: sleeveOn ? (O.line || P.inkCool) : SK.line, lw, seed: 870 + sd,
+      inkOpen: T(catmull(outer.slice(2), false, 4)), after: gg => muscleForm(gg, T(catmull([U(-0.06, 0.05), U(0.0, 0.26 * mk3), U(0.2, 0.27), U(0.44, 0.17), U(0.3, 0.0), U(0.1, -0.06)], true, 4)), cb, L, 0.9 * h.muscle, { hi: sleeveOn ? (O.rim || mixv(cb, '#ffffff', 0.35)) : SK.rim, groove: lw * 0.8 }) });
+  }
   if (legsAfter) drawLegs(legFirst);
   if (sp.decorLegs) sp.decorLegs(g, ctx);
   if (O.belt) { const bl = [-1, -0.5, 0, 0.5, 1].map(u => ctx.torsoPt(h.yh(4.27), u)), bl2 = [1, 0.5, 0, -0.5, -1].map(u => ctx.torsoPt(h.yh(4.12), u)); celGroup(g, [catmull(bl.concat(bl2), true, 2)], { base: O.belt, sh: mixv(O.belt, '#000000', 0.4), sw: 2 * ls, L, line: P.inkCool, lw: lw * 0.8, seed: 849 }); const bk = ctx.torsoPt(h.yh(4.2), 0); path(g, ellipsePts(bk[0], bk[1], 7 * ls, 6 * ls, 0, 10)); g.fillStyle = css('#b8a27a'); g.fill(); }
-  if (O.collar === 'high' && O.top) { const top = h.chinY + 6, bot = h.torso[0][0] + 14; const cp = T(catmull([J.up([-h.neck[0] * 1.1, top]), J.up([0, top + 4]), J.up([h.neck[0] * 1.1, top]), J.up([h.neck[1] * 1.3, bot]), J.up([0, bot + 10]), J.up([-h.neck[1] * 1.3, bot])], true, 3)); clothCel([cp], topCol, topSh, 812); }
+  if (O.collar === 'high' && O.top) { // a fitted stand collar: hugs the neck up to just under the jaw, flares into the trapezius
+    // the top edge rises behind the jaw toward the ears (hidden by the head), so neck, collar and face read as one column
+    const [w0, w1] = h.neck, top = h.chinY + 4, back = h.chinY - 0.26 * HU, bot = h.yh(6.24);
+    const side = sd => [J.up([sd * w0 * 0.98, back]), J.up([sd * w0 * 1.06, h.chinY - 0.04 * HU]), J.up([sd * w1 * 1.25, lerp(top, bot, 0.7)]), J.up([sd * w1 * 1.9, bot])];
+    const Lc = side(-1), Rc = side(1), cp = T(catmull([Lc[0], J.up([0, top]), Rc[0], Rc[1], Rc[2], Rc[3], J.up([0, bot + 6]), Lc[3], Lc[2], Lc[1]], true, 4));
+    celGroup(g, [cp], { base: topCol, sh: topSh, sw: 3 * ls, rim: O.rim, rw: O.rim ? 1.4 * ls : 0, L, line: O.line || P.inkCool, lw, seed: 812,
+      inkOpen: T(catmull([Lc[3], Lc[2], Lc[1], Lc[0], J.up([0, top]), Rc[0], Rc[1], Rc[2], Rc[3]], false, 4)), after: gg => {
+        const jc = TP(J.up([0, top + 8])); softSpot(gg, jc[0], jc[1], w0 * 1.5 * s, w0 * 0.75 * s, 0, '#000000', 0.55);   // the jaw's shadow on the collar
+        
+      } });
+  }
   for (const a of ['L', 'R']) if (order(a) === 'front') drawArm(a);
   if (sp.decorShoulder) for (const a of ['L', 'R']) sp.decorShoulder(g, ctx, a, J['arm' + a], h.armW * HU);
   drawHead(g, hm, hpx, sp, hpose, ctx);

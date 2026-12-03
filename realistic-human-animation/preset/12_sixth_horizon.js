@@ -17,51 +17,58 @@ const SH_PAL = {
 function shoulderPlate(c, side, A, pts) {
   const sd = side === 'L' ? -1 : 1, rest = Math.PI / 2 - sd * 0.13, rot = (A.a[0] - rest) * 0.45, cr = Math.cos(rot), sr = Math.sin(rot);
   const kx = 0.8 + 0.2 * c.J.c, j = A.root;
-  const sc = c.plateScale ?? 1.3;
+  const sc = c.plateScale ?? 1.15;
   return c.T(pts.map(([x, y]) => { const X = (x * sc + 0.04) * sd * kx * HU, Y = (y * sc + 0.03) * HU; return [j[0] + X * cr - Y * sr, j[1] + X * sr + Y * cr]; }));
 }
 const SH_CAST = {
   // Hero 01 — Solvane / Kael Ardyn, architect, 34
   kael: makeHuman({
-    sex: 'm', heads: 7.8, build: 1.04, muscle: 0.8, shape: { shoulders: 1.1, chest: 1.08, waist: 0.9, hips: 0.92, thighs: 1.08, calves: 1.1, arms: 1.2, neck: 1.18 },
+    sex: 'm', heads: 8, build: 1.04, muscle: 0.85, shape: { shoulders: 1.16, chest: 1.1, waist: 0.84, hips: 0.88, thighs: 1.12, calves: 1.1, arms: 1.22, neck: 1.22 },
     skin: { ...SKIN.light, base: '#e6bc98', sh: '#b98d79', rim: '#f6dcc4' }, eyes: '#4a3328',
-    hair: { style: 'swept', col: '#1c1619', part: 0.6, fringe: 0.8, volume: 1.15 }, face: { jaw: 1.08, brow: 1.15, stubble: 0.14 },
-    outfit: { top: SH_PAL.kael.suit, topSh: SH_PAL.kael.suitSh, bottom: SH_PAL.kael.suit, bottomSh: SH_PAL.kael.suitSh, sleeves: 'long', collar: 'high', shoes: SH_PAL.kael.boot, boots: SH_PAL.kael.boot, bootTop: 0.42, gloves: SH_PAL.kael.glove, rim: SH_PAL.kael.rim, line: '#14141c', tight: true },
+    neckLen: 0.6,
+    hair: { style: 'spiky', col: '#1b1a26', rim: '#5d6aa8', part: 0.4, sweep: 0.6, fringe: 0.6, volume: 0.72, messy: 0.5, seed: 17 },
+    face: { headW: 0.9, jaw: 0.9, chin: 0.88, cheek: 0.92, brow: 1.25, stubble: 0.06, angular: 1, ear: 0.78, eyeSize: 1.12, eyeH: 1.2, lid: 1.45 },
+    outfit: { top: SH_PAL.kael.suit, topSh: SH_PAL.kael.suitSh, bottom: SH_PAL.kael.suit, bottomSh: SH_PAL.kael.suitSh, sleeves: 'long', collar: 'high', shoes: SH_PAL.kael.boot, boots: SH_PAL.kael.boot, bootTop: 0.1, gloves: SH_PAL.kael.glove, rim: SH_PAL.kael.rim, line: '#14141c', tight: true },
     decor(g, c) {
-      const K = SH_PAL.kael, h = c.h, gl = c.pose.glow ?? 0.25, T = (hh, u) => c.torsoPt(h.yh(hh), u);
-      // wide white V chest panel from shoulder to shoulder, its lower edge trimmed in gold, a gold chevron inside
-      const panel = catmull([T(6.32, -0.42), T(6.32, 0.42), T(6.12, 0.86), T(5.86, 0.8), T(5.44, 0), T(5.86, -0.8), T(6.12, -0.86)], true, 3);
-      celGroup(g, [panel], { base: K.plate, sh: K.plateSh, sw: 3.5 * c.ls, L: c.L, line: '#14141c', lw: c.lw * 0.85, seed: 901, after: gg => {
-        path(gg, catmull([T(5.98, -0.8), T(5.52, 0), T(5.98, 0.8), T(5.9, 0.8), T(5.6, 0.0), T(5.9, -0.8)], true, 2)); gg.fillStyle = css(K.plateSh, 0.5); gg.fill();
+      const K = SH_PAL.kael, h = c.h, gl = c.pose.glow ?? 0.08, T = (hh, u) => c.torsoPt(h.yh(hh), u);
+      // the white V panel (design sheet): from under the pauldrons to a point between the pecs, gold trim just inside its
+      // lower edges, a gold centre seam from the collar to the point
+      const panel = [T(6.34, -0.36), T(6.34, 0.36), T(6.2, 0.9), T(5.98, 0.92), T(5.42, 0.0), T(5.98, -0.92), T(6.2, -0.9)];
+      celGroup(g, [catmull(panel, true, 2)], { base: K.plate, sh: K.plateSh, sw: 3 * c.ls, rim: '#ffffff', rw: 1.2 * c.ls, rimA: 0.4, L: c.L, line: '#14141c', lw: c.lw * 0.8, seed: 901, soft: 0.7, after: gg => {
+        for (const sd of [-1, 1]) muscleForm(gg, catmull([T(6.1, sd * 0.05), T(6.16, sd * 0.5), T(6.0, sd * 0.82), T(5.62, sd * 0.3), T(5.5, sd * 0.04)], true, 3), K.plate, c.L, 0.7, { hi: '#ffffff', lo: K.plateSh });
       } });
-      const lineW = 2.3 * c.ls;
-      glowLine(g, catmull([T(5.86, -0.8), T(5.44, 0), T(5.86, 0.8)], false, 4), lineW * 1.2, K.gold, gl, 905);
-      glowLine(g, catmull([T(6.02, -0.62), T(5.66, 0), T(6.02, 0.62)], false, 4), lineW * 0.8, K.gold, gl, 907);
-      // piping: down the centre of the abs, and down each side of the torso along the obliques toward the hips
-      glowLine(g, catmull([T(5.44, 0), T(4.9, 0.0), T(4.35, 0)], false, 4), lineW, K.gold, gl, 910);
-      for (const sd of [-1, 1]) glowLine(g, catmull([T(5.86, sd * 0.8), T(5.35, sd * 0.7), T(4.85, sd * 0.56), T(4.45, sd * 0.42), T(4.2, sd * 0.34)], false, 4), lineW, K.gold, gl, 912 + sd);
+      const lineW = 2.0 * c.ls;
+      glowLine(g, catmull([T(5.96, -0.8), T(5.52, 0), T(5.96, 0.8)], false, 4), lineW, K.gold, gl, 905);
+      glowLine(g, catmull([T(6.34, 0), T(5.9, 0), T(5.52, 0)], false, 3), lineW * 0.9, K.gold, gl, 906);
+      // below the panel: the long V over the abs (panel corners to the navel) and the centre seam to the waist
+      for (const sd of [-1, 1]) glowLine(g, catmull([T(5.98, sd * 0.9), T(5.5, sd * 0.62), T(5.0, sd * 0.3), T(4.55, 0)], false, 4), lineW, K.gold, gl, 908 + sd);
+      glowLine(g, catmull([T(5.42, 0), T(4.95, 0.0), T(4.55, 0)], false, 4), lineW, K.gold, gl, 910);
+      // lat lines: from under each arm down the side of the torso, curving in over the hip bone toward the legs
+      for (const sd of [-1, 1]) glowLine(g, catmull([T(5.72, sd * 0.93), T(5.2, sd * 0.85), T(4.7, sd * 0.72), T(4.3, sd * 0.62), T(4.0, sd * 0.5)], false, 4), lineW, K.gold, gl, 912 + sd);
     },
     decorLegs(g, c) { // the side piping continues over the hips and down the front of each leg into the boot
-      const K = SH_PAL.kael, h = c.h, gl = c.pose.glow ?? 0.25, lineW = 2.3 * c.ls;
-      for (const side of ['L', 'R']) {
+      const K = SH_PAL.kael, h = c.h, gl = c.pose.glow ?? 0.08, lineW = 2.0 * c.ls;
+      for (const side of ['L', 'R']) { // from the waist point, over the hip and down the front-outer thigh, the knee and into the boot
         const sd = side === 'L' ? -1 : 1, P = (seg, s0, off) => c.legPt(side, seg, s0, off);
-        glowLine(g, catmull([c.torsoPt(h.yh(4.2), sd * 0.34), P('th', 0.06, 0.1), P('th', 0.45, 0.25), P('th', 0.9, 0.1), P('sh', 0.12, 0.15), P('sh', 0.42, 0.25)], false, 4), lineW, K.gold, gl, 920 + sd);
+        glowLine(g, catmull([c.torsoPt(h.yh(4.55), 0), c.torsoPt(h.yh(4.2), sd * 0.3), P('th', 0.08, 0.35), P('th', 0.5, 0.45), P('th', 0.92, 0.2), P('sh', 0.06, 0.15)], false, 4), lineW, K.gold, gl, 920 + sd);
       }
     },
     decorShoulder(g, c, side, A) { // white shoulder plates with a gold rim along the lower edge
-      const K = SH_PAL.kael, gl = c.pose.glow ?? 0.25;
-      // an angular plate hugging the top of the deltoid: flat top, a crisp outer corner, the lower edge angled in toward the chest
-      const plate = [[-0.32, -0.15], [-0.04, -0.215], [0.14, -0.2], [0.24, -0.12], [0.27, 0.0], [0.22, 0.09], [0.1, 0.12], [-0.12, 0.06], [-0.32, -0.03]];
+      const K = SH_PAL.kael, gl = c.pose.glow ?? 0.08;
+      if (side === 'L') { const h = c.h, w0 = h.neck[0]; glowLine(g, c.T([c.J.up([0, h.chinY + 2]), c.J.up([0, h.yh(6.3)])]), 1.8 * c.ls, K.gold, gl, 929); }  // gold seam up the front of the collar
+      // an angular plate over the top of the deltoid: flat crown, a crisp outer corner dropping onto the upper arm,
+      // the lower edge running diagonally back up into the armpit
+      const plate = [[-0.14, -0.15], [0.04, -0.205], [0.2, -0.18], [0.3, -0.08], [0.32, 0.08], [0.24, 0.14], [0.08, 0.1], [-0.06, 0.03], [-0.16, -0.03]];   // sits on the outer shoulder, not over the chest
       const P = shoulderPlate(c, side, A, plate);
       celGroup(g, [catmull(P, true, 4)], { base: K.plate, sh: K.plateSh, sw: 5 * c.ls, rim: '#ffffff', rw: 1.4 * c.ls, rimA: 0.5, L: c.L, line: '#14141c', lw: c.lw * 0.9, seed: 930 + (side === 'L' ? 0 : 1), after: gg => {
         // the curved shell turns away at the outer edge: a soft band of the shadow tone, and a thin highlight along the crown
         path(gg, catmull(shoulderPlate(c, side, A, [[0.12, -0.19], [0.22, -0.13], [0.255, -0.01], [0.21, 0.08], [0.15, 0.04], [0.18, -0.06]]), true, 3)); gg.fillStyle = css(K.plateSh, 0.45); gg.fill();
-        seam(gg, catmull(shoulderPlate(c, side, A, [[-0.2, -0.165], [0.0, -0.19], [0.12, -0.175]]), false, 4), c.lw * 0.9, '#ffffff', 933, 0.7);
+        seam(gg, catmull(shoulderPlate(c, side, A, [[-0.06, -0.165], [0.06, -0.19], [0.16, -0.17]]), false, 4), c.lw * 0.9, '#ffffff', 933, 0.7);
       } });
-      glowLine(g, shoulderPlate(c, side, A, [[-0.3, -0.02], [-0.1, 0.035], [0.14, 0.08], [0.235, 0.03]]), 2.2 * c.ls, K.gold, gl, 935);
+      glowLine(g, catmull(shoulderPlate(c, side, A, [[-0.13, -0.02], [-0.04, 0.025], [0.09, 0.08], [0.23, 0.115], [0.295, 0.065], [0.29, -0.07]]), false, 3), 2.6 * c.ls, K.gold, gl, 935);
     },
     decorArm(g, c, side, A, aw) { // flared glove cuff with a gold edge
-      const K = SH_PAL.kael, gl = c.pose.glow ?? 0.25, a = A.a[1], w0 = pol(A.wr, a + Math.PI, 0.3 * aw);
+      const K = SH_PAL.kael, gl = c.pose.glow ?? 0.08, a = A.a[1], w0 = pol(A.wr, a + Math.PI, 0.3 * aw);
       const cuff = c.T([pol(w0, a + Math.PI / 2, 0.135 * aw), pol(A.wr, a + Math.PI / 2, 0.125 * aw), pol(A.wr, a - Math.PI / 2, 0.125 * aw), pol(w0, a - Math.PI / 2, 0.135 * aw)]);
       celGroup(g, [catmull(cuff, true, 2)], { base: K.glove, sh: '#0b0b10', sw: 2 * c.ls, rim: K.rim, rw: 1.2 * c.ls, L: c.L, line: '#0b0b10', lw: c.lw * 0.8, seed: 940 });
       glowLine(g, c.T([pol(w0, a + Math.PI / 2, 0.13 * aw), pol(w0, a - Math.PI / 2, 0.13 * aw)]), 1.8 * c.ls, K.gold, gl, 942);

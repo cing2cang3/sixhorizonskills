@@ -5,7 +5,7 @@ set -euo pipefail
 V="${THREE_VERSION:-0.187.0}"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 cd "$TMP" && npm init -y >/dev/null && npm i --silent "three@$V" esbuild >/dev/null
-NAMES="WebGLRenderer Scene PerspectiveCamera OrthographicCamera Mesh PlaneGeometry ShaderMaterial CanvasTexture WebGLRenderTarget Points BufferGeometry BufferAttribute Vector2 Vector3 Color MathUtils ColorManagement NoColorSpace LinearSRGBColorSpace HalfFloatType UnsignedByteType LinearFilter CustomBlending OneFactor ZeroFactor OneMinusSrcAlphaFactor"
+NAMES="WebGLRenderer Scene PerspectiveCamera OrthographicCamera Mesh PlaneGeometry ShaderMaterial CanvasTexture WebGLRenderTarget Points BufferGeometry BufferAttribute Vector2 Vector3 Vector4 Color MathUtils ColorManagement NoColorSpace LinearSRGBColorSpace HalfFloatType UnsignedByteType LinearFilter CustomBlending OneFactor ZeroFactor OneMinusSrcAlphaFactor"
 LIST="$(echo $NAMES | tr ' ' ',')"
 printf "import { %s } from 'three';\nwindow.THREE = { %s };\n" "$LIST" "$LIST" > entry.js
 npx esbuild entry.js --bundle --minify --format=iife --legal-comments=none --log-level=warning --outfile=out.js
